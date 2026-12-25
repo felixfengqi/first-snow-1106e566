@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex, noarchive, nofollow, noimageindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#061324"><link rel="icon" href="data:,">
+<title>有一份礼物，等你打开</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;background:#061324;color:#fff6e6}body{display:grid;place-items:center;min-height:100vh;min-height:100svh;background:radial-gradient(ellipse at 50% 45%,#1c3654,#071529 65%,#050f20)}main{text-align:center;padding:24px;width:min(100%,460px);font:18px/1.95 "Songti SC",STSong,SimSun,serif;letter-spacing:.08em}
+b{display:block;width:70px;font:48px/1 Georgia;margin:0 auto 26px;color:#f8d49e;animation:breath 2.1s ease-in-out infinite alternate;text-shadow:0 1px 24px #ffd69399}
+@keyframes breath{to{opacity:.52;transform:scale(.87)}}
+small{font-size:13px;display:block;color:#f0d3a8;letter-spacing:.05em;margin-top:14px}button{border-radius:25px;background:transparent;color:#ffdfa9;border:1px solid #eacc9366;padding:10px 24px;font:15px/1.4 inherit;margin-top:15px}p{margin:0}
+</style></head><body><main><b>✧</b><p id="line">有一份礼物，正在向你靠近</p><small id="progress"></small><button id="retry" hidden>再试一次</button><noscript>请用浏览器打开完整链接，并允许网页运行脚本。</noscript></main>
+<script>
+(async()=>{
+const line=document.querySelector('#line'),progress=document.querySelector('#progress'),retry=document.querySelector('#retry');
+retry.onclick=()=>location.reload();
+const show=(message,hint,again=false)=>{line.textContent=message;progress.textContent=hint;retry.hidden=!again};
+const secret=location.hash.slice(1).match(/^[a-zA-Z0-9_-]{43}/);
+if(!secret){show('这份礼物需要完整的链接','请复制收到的整条网址，连同 # 后面的部分一起打开。');return}
+if(!window.crypto||!crypto.subtle){show('请用新版浏览器打开','请复制整条链接到 Safari，或使用系统浏览器。');return}
+try{
+ const k=Uint8Array.from(atob(secret[0].replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']);
+ const wait=setTimeout(()=>{progress.textContent='正在打开，稍等一会儿…'},2200);
+ const controller=new AbortController(),limit=setTimeout(()=>controller.abort(),35000);
+ let packet;
+ try{
+   const res=await fetch('./parcel.bin',{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+   if(!res.ok)throw new Error('connect');
+   const length=Number(res.headers.get('content-length'));
+   if(res.body&&res.body.getReader&&length){
+    const reader=res.body.getReader(),parts=[];let received=0;
+    for(;;){const {done,value}=await reader.read();if(done)break;
+      parts.push(value);received+=value.length;
+      if(received>64000)progress.textContent=Math.min(99,Math.floor(received*100/length))+' %';
+    }
+    packet=new Uint8Array(await new Blob(parts).arrayBuffer());
+   }else packet=new Uint8Array(await res.arrayBuffer())
+ }finally{clearTimeout(wait);clearTimeout(limit)}
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:packet.subarray(0,12)},key,packet.subarray(12));
+ let offset=0;
+ const next=()=>{const len=new DataView(bytes,offset,4).getUint32(0);offset+=4;const part=bytes.slice(offset,offset+len);offset+=len;return part};
+ let page=new TextDecoder().decode(next());
+ for(const asset of ['winter','globe','cake','summit','lake','roses']){
+   const src=URL.createObjectURL(new Blob([next()],{type:'image/jpeg'}));
+   page=page.split(asset+'.jpg').join(src)
+ }
+ const song=next();
+ if(offset!==bytes.byteLength)throw Error('invalid');
+ window.__score=song;
+ const tune=URL.createObjectURL(new Blob([song],{type:'audio/mpeg'}));
+ page=page.replace('SONG_SOURCE',tune);
+ document.open();
+ document.write(page);
+ document.close();
+}catch(error){
+ if(error.name==='OperationError')show('礼物没有打开','请确认链接完整，或重新识别原图上的二维码。',true);
+ else show('刚才没能加载完','检查一下网络，再点一次试试。',true)
+}
+})();
+</script></body></html>
